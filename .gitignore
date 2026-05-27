@@ -1,0 +1,5 @@
+geocode_log.txt
+data/businesses_geocoded.csv
+data/businesses.xlsx
+__pycache__/
+*.pyc

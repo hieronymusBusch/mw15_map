@@ -1,0 +1,17 @@
+{
+  "_note": "States/DC with minimum wage >= $15 as of May 2026. Verify at https://www.dol.gov/agencies/whd/minimum-wage/state",
+  "CA": 17.00,
+  "WA": 17.28,
+  "NY": 16.50,
+  "NJ": 16.61,
+  "CT": 16.35,
+  "MA": 15.00,
+  "MD": 15.00,
+  "OR": 15.45,
+  "IL": 15.00,
+  "RI": 15.00,
+  "DE": 15.00,
+  "HI": 16.00,
+  "DC": 17.50,
+  "VA": 15.00
+}

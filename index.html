@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Businesses for a Fair Minimum Wage – $15 Signers</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Arial, sans-serif; display: flex; flex-direction: column; height: 100vh; }
+    header {
+      background: #1a5276; color: #fff;
+      padding: 10px 18px; display: flex; align-items: center; gap: 12px; flex-shrink: 0;
+    }
+    header h1 { font-size: 1.1rem; font-weight: 700; }
+    header p  { font-size: 0.8rem; opacity: 0.85; }
+    #map { flex: 1; }
+    .legend {
+      background: white; padding: 8px 12px;
+      border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.3);
+      font-size: 12px; line-height: 1.8;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Businesses for a Fair Minimum Wage — $15 Federal Signers</h1>
+    <p>Over 1,000 businesses that signed the call for a $15 federal minimum wage. Green overlay = states already at $15+.</p>
+  </div>
+</header>
+
+<div id="map"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+<script>
+const map = L.map("map", { center: [38.5, -96], zoom: 4, minZoom: 3 });
+
+const baseLayer = L.tileLayer(
+  "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 18 }
+).addTo(map);
+
+const STATE_NAMES = {
+  AL:"Alabama", AK:"Alaska", AZ:"Arizona", AR:"Arkansas", CA:"California",
+  CO:"Colorado", CT:"Connecticut", DE:"Delaware", DC:"District of Columbia",
+  FL:"Florida", GA:"Georgia", HI:"Hawaii", ID:"Idaho", IL:"Illinois",
+  IN:"Indiana", IA:"Iowa", KS:"Kansas", KY:"Kentucky", LA:"Louisiana",
+  ME:"Maine", MD:"Maryland", MA:"Massachusetts", MI:"Michigan", MN:"Minnesota",
+  MS:"Mississippi", MO:"Missouri", MT:"Montana", NE:"Nebraska", NV:"Nevada",
+  NH:"New Hampshire", NJ:"New Jersey", NM:"New Mexico", NY:"New York",
+  NC:"North Carolina", ND:"North Dakota", OH:"Ohio", OK:"Oklahoma", OR:"Oregon",
+  PA:"Pennsylvania", RI:"Rhode Island", SC:"South Carolina", SD:"South Dakota",
+  TN:"Tennessee", TX:"Texas", UT:"Utah", VT:"Vermont", VA:"Virginia",
+  WA:"Washington", WV:"West Virginia", WI:"Wisconsin", WY:"Wyoming",
+};
+
+const US_STATES_URL =
+  "https://raw.githubusercontent.com/PublicaMundi/MappingAPI/master/data/geojson/us-states.json";
+
+const safeJson = (label, url) =>
+  fetch(url).then(r => {
+    if (!r.ok) throw new Error(`${label}: HTTP ${r.status} for ${url}`);
+    return r.json();
+  });
+
+Promise.all([
+  safeJson("businesses", "data/businesses.geojson"),
+  safeJson("min_wage", "data/min_wage_states.json"),
+  safeJson("us_states", US_STATES_URL),
+]).then(([businessGj, minWage, statesGj]) => {
+
+  // --- Business markers (clustered) ---
+  const clusterGroup = L.markerClusterGroup({ chunkedLoading: true });
+  L.geoJSON(businessGj, {
+    pointToLayer(feature, latlng) {
+      return L.marker(latlng, {
+        icon: L.divIcon({
+          className: "",
+          html: '<div style="width:10px;height:10px;background:#e74c3c;border-radius:50%;border:1.5px solid #922b21;"></div>',
+          iconSize: [10, 10],
+          iconAnchor: [5, 5],
+        }),
+      });
+    },
+    onEachFeature(feature, layer) {
+      const p = feature.properties;
+      const name = p.business_url
+        ? `<a href="${p.business_url}" target="_blank" rel="noopener">${p.business_name}</a>`
+        : p.business_name;
+      layer.bindPopup(
+        `<strong>${name}</strong><br/>` +
+        `${p.signer_name}${p.title ? ", " + p.title : ""}<br/>` +
+        `${p.city}, ${p.state}`
+      );
+    },
+  }).addTo(clusterGroup);
+  clusterGroup.addTo(map);
+
+  // --- State min-wage overlay ---
+  const qualifying = new Set(
+    Object.entries(minWage)
+      .filter(([k, v]) => !k.startsWith("_") && v >= 15 && STATE_NAMES[k])
+      .map(([k]) => STATE_NAMES[k])
+  );
+
+  const minWageLayer = L.geoJSON(statesGj, {
+    style(f) {
+      return qualifying.has(f.properties.name)
+        ? { fillColor: "#27ae60", fillOpacity: 0.35, color: "#1e8449", weight: 1.5 }
+        : { fillColor: "transparent", fillOpacity: 0, color: "#999", weight: 0.5 };
+    },
+    onEachFeature(f, layer) {
+      if (qualifying.has(f.properties.name)) {
+        const abbr = Object.keys(STATE_NAMES).find(k => STATE_NAMES[k] === f.properties.name);
+        layer.bindTooltip(`${f.properties.name}: $${minWage[abbr]}/hr`, { sticky: true });
+      }
+    },
+  }).addTo(map);
+
+  // --- Layer control (built after all layers exist) ---
+  L.control.layers(
+    { "OpenStreetMap": baseLayer },
+    { "Business signers": clusterGroup, "States with $15+ min wage": minWageLayer },
+    { collapsed: false }
+  ).addTo(map);
+
+  // --- Legend ---
+  const legend = L.control({ position: "bottomleft" });
+  legend.onAdd = () => {
+    const div = L.DomUtil.create("div", "legend");
+    div.innerHTML =
+      `<b>Legend</b><br/>` +
+      `<span style="display:inline-block;width:12px;height:12px;background:#e74c3c;border-radius:50%;vertical-align:middle;margin-right:5px;"></span> Business signer<br/>` +
+      `<span style="display:inline-block;width:12px;height:12px;background:#27ae60;opacity:.5;vertical-align:middle;margin-right:5px;"></span> State min wage ≥ $15`;
+    return div;
+  };
+  legend.addTo(map);
+
+}).catch(err => {
+  console.error("Map load error:", err);
+  document.getElementById("map").innerHTML =
+    `<p style="padding:20px;color:red;">Error loading map data: ${err.message}</p>`;
+});
+</script>
+</body>
+</html>
